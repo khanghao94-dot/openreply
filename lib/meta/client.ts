@@ -961,21 +961,33 @@ export async function subscribeInstagramAccountToWebhooks(
   auth: MetaAuth
 ): Promise<{ success: boolean }> {
   const accessToken = tokenOf(auth);
-  const response = await fetch(
-    `${instagramGraphBase(auth)}/${instagramAccountId}/subscribed_apps`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
-      },
-      body: JSON.stringify({
-        subscribed_fields: ["comments", "messages"],
-      }),
-    }
-  );
+  const subscribe = async (fields: string[]): Promise<{ success: boolean }> => {
+    const response = await fetch(
+      `${instagramGraphBase(auth)}/${instagramAccountId}/subscribed_apps`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ subscribed_fields: fields }),
+      }
+    );
+    return handleResponse(response);
+  };
 
-  return handleResponse(response);
+  // Button taps (opening DM, follow prompt) are their own webhook field.
+  // Without it a tap may never reach us and the conversation stops there.
+  try {
+    return await subscribe(["comments", "messages", "messaging_postbacks"]);
+  } catch (error) {
+    // Keep comments and DMs working if Meta refuses the extra field.
+    console.warn(
+      "[Meta] Could not subscribe to messaging_postbacks; button taps may not arrive:",
+      error instanceof Error ? error.message : error
+    );
+    return subscribe(["comments", "messages"]);
+  }
 }
 
 /**
